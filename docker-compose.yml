@@ -1,0 +1,109 @@
+# Один образ на все сервисы: модель, обученная в Airflow, распаковывается
+# во Flask теми же версиями pycaret и sklearn.
+x-ml-image: &ml-image
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: mlops-hw5:latest
+  env_file: .env
+  working_dir: /opt/project
+  volumes:
+    - ./:/opt/project
+
+x-airflow-env: &airflow-env
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+  AIRFLOW__CORE__DAGS_FOLDER: /opt/project/dags
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+  # db migrate в Airflow 2.10 не создаёт fs_default, а без него FileSensor падает
+  AIRFLOW_CONN_FS_DEFAULT: '{"conn_type": "fs"}'
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  PYTHONPATH: /opt/project
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+
+  airflow-init:
+    <<: *ml-image
+    command: version
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-webserver:
+    <<: *ml-image
+    command: webserver
+    environment: *airflow-env
+    ports:
+      - "8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *ml-image
+    command: scheduler
+    environment: *airflow-env
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      mlflow:
+        condition: service_started
+
+  mlflow:
+    <<: *ml-image
+    entrypoint: ["/usr/bin/dumb-init", "--", "mlflow"]
+    command: >
+      server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+    volumes:
+      - mlflow-data:/mlflow
+    # 5000 на macOS занят AirPlay Receiver
+    ports:
+      - "5050:5000"
+
+  app:
+    <<: *ml-image
+    entrypoint: ["/usr/bin/dumb-init", "--"]
+    # Один процесс: доля трафика и загруженные модели живут в памяти,
+    # с несколькими воркерами /config и /reload меняли бы только один из них.
+    command: gunicorn --workers 1 --threads 4 --bind 0.0.0.0:8000 app:app
+    environment: &ml-env
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      PYTHONPATH: /opt/project
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mlflow
+
+  ml:
+    <<: *ml-image
+    entrypoint: ["/usr/bin/dumb-init", "--"]
+    command: ["bash"]
+    environment:
+      <<: *ml-env
+      ROUTER_URL: http://app:8000
+    profiles: ["cli"]
+
+volumes:
+  postgres-db:
+  mlflow-data:

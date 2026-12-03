@@ -1,0 +1,15 @@
+.env
+__pycache__/
+.venv/
+.DS_Store
+.ipynb_checkpoints/
+logs.log
+mlruns/
+
+data/raw/
+data/batches/
+data/incoming/
+data/processed/
+data/holdout/
+models/*
+!models/.gitkeep
