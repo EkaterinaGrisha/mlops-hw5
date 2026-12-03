@@ -31,6 +31,7 @@ def main():
     for name, part in batches.items():
         part.to_csv(out_dir / f"{name}.csv", index=False)
         print(f"{name}: {len(part)} rows, positive share {part[TARGET].mean():.3f}")
+    (DATA_DIR / "incoming").mkdir(exist_ok=True)
 
 
 if __name__ == "__main__":

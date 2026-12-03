@@ -61,7 +61,8 @@ def predict():
     payload = request.get_json()
     user_bucket = bucket(payload["user_id"])
     b_share = state["b_share"]
-    variant = "B" if "B" in state["models"] and user_bucket < b_share * 100 else "A"
+    # round нужен из-за float: 0.07 * 100 = 7.000000000000001, и B получил бы 8 бакетов
+    variant = "B" if "B" in state["models"] and user_bucket < round(b_share * 100) else "A"
     model = state["models"][variant]
 
     started = time.perf_counter()

@@ -1,5 +1,6 @@
 import sys
 from collections import Counter
+from datetime import datetime
 
 import pandas as pd
 import requests
@@ -9,7 +10,18 @@ from src import config
 PHASES = [0.3, 0.5]
 
 
+def archive_logs():
+    # Роутер дописывает в те же файлы, и analyze_ab смешал бы новый тест с предыдущим.
+    stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
+    for name in ("predictions.csv", "feedback.csv"):
+        path = config.LOGS_DIR / name
+        if path.exists():
+            (config.LOGS_DIR / "archive").mkdir(exist_ok=True)
+            path.rename(config.LOGS_DIR / "archive" / f"{stamp}_{name}")
+
+
 def main(path):
+    archive_logs()
     # Строки перемешаны, чтобы обе фазы получили одинаковый состав клиентов. В исходном
     # порядке фаза 50/50 пришлась бы на 2010 год, где доля подписок выше, и сравнение
     # A и B по всему тесту смешалось бы с разницей между периодами.
