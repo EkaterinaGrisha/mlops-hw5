@@ -1,0 +1,82 @@
+{
+  "created_at": "2026-12-03T03:07:25",
+  "reference": "/opt/project/data/batches/reference.csv",
+  "current": "/opt/project/data/processed/20261203_030723_batch_no_drift.csv",
+  "n_reference": 19200,
+  "n_current": 4800,
+  "threshold": 0.2,
+  "max_psi": 0.0038,
+  "max_psi_feature": "job",
+  "drift": false,
+  "features": {
+    "age": {
+      "psi": 0.0015,
+      "ks_stat": 0.011,
+      "ks_pvalue": 0.7329276520703294
+    },
+    "job": {
+      "psi": 0.0038
+    },
+    "marital": {
+      "psi": 0.001
+    },
+    "education": {
+      "psi": 0.0038
+    },
+    "default": {
+      "psi": 0.0
+    },
+    "housing": {
+      "psi": 0.0002
+    },
+    "loan": {
+      "psi": 0.0008
+    },
+    "contact": {
+      "psi": 0.0
+    },
+    "campaign": {
+      "psi": 0.0006,
+      "ks_stat": 0.0064,
+      "ks_pvalue": 0.9975387672926451
+    },
+    "pdays": {
+      "psi": 0.0,
+      "ks_stat": 0.0,
+      "ks_pvalue": 1.0
+    },
+    "previous": {
+      "psi": 0.0,
+      "ks_stat": 0.0,
+      "ks_pvalue": 1.0
+    },
+    "poutcome": {
+      "psi": 0.0
+    },
+    "emp_var_rate": {
+      "psi": 0.0,
+      "ks_stat": 0.0006,
+      "ks_pvalue": 1.0
+    },
+    "cons_price_idx": {
+      "psi": 0.0002,
+      "ks_stat": 0.0049,
+      "ks_pvalue": 0.9999797624916318
+    },
+    "cons_conf_idx": {
+      "psi": 0.0002,
+      "ks_stat": 0.0049,
+      "ks_pvalue": 0.9999797624916318
+    },
+    "euribor3m": {
+      "psi": 0.0014,
+      "ks_stat": 0.0092,
+      "ks_pvalue": 0.8968127268898368
+    },
+    "nr_employed": {
+      "psi": 0.0,
+      "ks_stat": 0.0006,
+      "ks_pvalue": 1.0
+    }
+  }
+}
