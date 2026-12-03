@@ -58,6 +58,8 @@ docker compose run --rm ml python scripts/simulate_traffic.py data/batches/ab_pe
 docker compose run --rm ml python -m src.analyze_ab --apply
 ```
 
+Перед отправкой трафика `simulate_traffic.py` переносит лог предыдущего теста в `logs/archive/`, и анализ видит только новый тест.
+
 Все сервисы собраны из одного образа ([docker/Dockerfile](docker/Dockerfile)). Поэтому модель, сохранённую в задаче Airflow, Flask распаковывает теми же версиями pycaret и scikit-learn.
 
 MLflow закреплён на версии 2.17.2. С версии 2.18 стек активных run'ов в MLflow стал thread-local, и `setup(log_experiment=True)` в PyCaret 3.3.2 падает с `AttributeError: 'ThreadLocalVariable' object has no attribute 'copy'`.
@@ -136,6 +138,8 @@ PyCaret логирует каждую модель из `compare_models` отд�
 
 У v2 AUC на перемешанных фолдах 0.768, а на holdout 0.575. Holdout лежит по времени после обучающих строк, а на CV модель видит соседние дни того же периода. Порог 0.55 отсекает модели уровня случайного угадывания (0.5).
 
+Значение 0.55 выбрано после первого прогона DAG. Исходный порог 0.7 не пропустил бы v2 в Staging, хотя на том же holdout она лучше Production: 0.575 против 0.511.
+
 В теги версии пишутся:
 
 - источник данных: `train_data`, `holdout_data`;
@@ -187,6 +191,22 @@ Gunicorn запущен с одним воркером и четырьмя по�
 B ранжирует клиентов лучше: AUC 0.649 против 0.473, у A этот показатель на уровне случайного угадывания. Но вероятности v1 на ab_period лежат в диапазоне 0.31–0.50, все выше порога 0.1, и A советует звонить всем: в матрице ошибок A нет ни одного TN и FN. При доле подписок 43% и цене звонка в 10% от дохода с депозита звонить всем выгоднее.
 
 v2 обучена на периоде с долей подписок 10.7%. Её вероятности занижены для 2009–2010 годов, и она отсекает 52.6% клиентов, среди которых много тех, кому звонить выгодно.
+
+При 3 089 и 2 099 запросах в группах тест с alpha 0.05 и мощностью 0.8 находит разницу accuracy от 4.0 п.п. и разницу recall от 4.5 п.п. Наблюдаемые разницы, +17.6 и −40.7 п.п., в несколько раз больше.
+
+User engagement из списка бизнес-метрик задания не считается. В данных одна строка на звонок, сессий и повторных обращений клиента нет.
+
+## Чек-лист
+
+| Пункт задания | Где выполнен |
+|---|---|
+| Сенсор отслеживает drift, retraining только при drift > threshold | FileSensor `wait_for_batch` ждёт батч, `check_drift` считает PSI, `branch_on_drift` пускает обучение только при max PSI > 0.2; прогоны в разделе DAG |
+| PyCaret без ручных шагов: setup → compare_models → save_model | [src/train.py](src/train.py), вызывается задачей `train_automl` |
+| Эксперименты и параметры в MLflow | эксперимент `bank_marketing_retrain`: run на каждую модель из compare_models с параметрами и 8 метриками, run `best_*` с leaderboard и моделью |
+| Модель в Registry с метриками и стадиями | [src/registry.py](src/registry.py), таблица в разделе Registry |
+| Роутер делит трафик и логирует версию модели | [app.py](app.py), [logs/predictions.csv](logs/predictions.csv), проверка доли в разделе A/B тест |
+| Метрики в едином отчёте, accuracy и recall | [reports/ab_report.md](reports/ab_report.md) |
+| Версионирование, конфиг через .env | история git, [.env.example](.env.example) |
 
 ## Ограничения
 

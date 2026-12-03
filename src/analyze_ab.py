@@ -72,6 +72,13 @@ def significance(a, b, ma, mb):
     }
 
 
+def mde(correct_a, n_a, correct_b, n_b, power=0.8):
+    """Минимальная разница долей, которую тест на этих объёмах находит с заданной мощностью."""
+    p = (correct_a + correct_b) / (n_a + n_b)
+    z = stats.norm.ppf(1 - ALPHA / 2) + stats.norm.ppf(power)
+    return z * np.sqrt(p * (1 - p) * (1 / n_a + 1 / n_b))
+
+
 def split_check(df):
     rows = []
     for b_share, g in df.groupby("b_share"):
@@ -134,6 +141,8 @@ def main(apply=False):
     compare["test"] = [tests.get(k, ("",))[0] for k in metric_names]
     compare["p_value"] = [f"{tests[k][1]:.3g}" if k in tests else "" for k in metric_names]
     compare.loc[compare["metric"] == "roc_auc", "test"] = f"bootstrap 95% CI [{auc_ci[0]:+.4f}, {auc_ci[1]:+.4f}]"
+    mde_accuracy = mde(ma["tp"] + ma["tn"], ma["n"], mb["tp"] + mb["tn"], mb["n"])
+    mde_recall = mde(ma["tp"], ma["tp"] + ma["fn"], mb["tp"], mb["tp"] + mb["fn"])
 
     confusion = pd.DataFrame([{"variant": n, **{k: m[k] for k in ("model_version", "n", "tn", "fp", "fn", "tp")}}
                               for n, m in (("A", ma), ("B", mb))])
@@ -161,6 +170,10 @@ def main(apply=False):
 {md_table(compare)}
 
 Прибыль на 1000 запросов считается как TP * {config.REVENUE_PER_DEPOSIT:g} - (TP + FP) * {config.COST_PER_CALL:g}, делённое на число запросов варианта.
+User engagement не считается: в данных одна строка на звонок, сессий и повторных обращений клиента нет.
+
+При этих объёмах групп тест с alpha = {ALPHA} и мощностью 0.8 находит разницу accuracy от {mde_accuracy * 100:.1f} п.п.
+и разницу recall от {mde_recall * 100:.1f} п.п.
 
 ## Решение
 
@@ -173,7 +186,8 @@ def main(apply=False):
     (config.REPORTS_DIR / "ab_report.md").write_text(report)
     (config.REPORTS_DIR / "ab_metrics.json").write_text(json.dumps(
         {"A": ma, "B": mb, "p_values": {k: v[1] for k, v in tests.items()},
-         "auc_diff_ci": list(auc_ci), "promote": promote}, indent=2, default=float))
+         "auc_diff_ci": list(auc_ci), "mde": {"accuracy": mde_accuracy, "recall": mde_recall},
+         "promote": promote}, indent=2, default=float))
     print(report)
 
     if apply:
